@@ -41,6 +41,22 @@ button{font:inherit;border:0;cursor:pointer}
 .row{display:flex;gap:10px}.row input{flex:1}
 .words{display:flex;flex-wrap:wrap;gap:8px}.words span{background:var(--card);border-radius:999px;padding:6px 14px;font-weight:600}
 small{font-size:13px}
+.task-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.task-h h2{font-size:22px;margin:0;flex:1}
+.timer{font-weight:800;font-size:20px;color:var(--teal)}.timer.low{color:var(--acc)}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;border:3px solid transparent}
+.card.ok{border-color:#1d9a54}.card.no{border-color:var(--acc)}
+.card .qt{font-weight:600;font-size:18px;line-height:1.3}.card .qt b{color:var(--mute);margin-right:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:48px;padding:6px 16px;border-radius:12px;background:var(--bg);color:var(--ink);font-weight:700;font-size:17px;border:2px solid var(--mute)}
+.chip.pick{background:var(--teal);border-color:var(--teal);color:#fff}
+.chip.ok{background:#1d9a54;border-color:#1d9a54;color:#fff}.chip.no{background:var(--acc);border-color:var(--acc);color:#fff}
+.card input{min-height:48px;font-size:18px;background:var(--bg)}
+.key{font-size:16px}.key b{color:#1d9a54}
+.selfrow{display:flex;gap:8px}.selfrow button{flex:1;min-height:46px;border-radius:12px;font-weight:700;background:var(--bg);color:var(--ink);border:2px solid var(--mute)}
+.selfrow button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.score{font-size:30px;font-weight:800;text-align:center;padding:10px;border-radius:16px;background:var(--card)}
+main.list{justify-content:flex-start}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -83,7 +99,47 @@ function connect(){
   client.on('message',(t,buf)=>{const txt=buf.toString();if(!txt){S={mode:'gone'};render();return}let m;try{m=JSON.parse(txt)}catch(e){return}if(!m||m.v!==1)return;
     const prev=S;S=m;if(m.mode==='q'&&m.q&&m.q.reveal&&!(prev&&prev.q&&prev.q.reveal&&prev.q.id===m.q.id))vib(my[m.q.id]===m.q.correct?[60,40,60]:200);render()});
 }
+
+/* ----- whole task ----- */
+const normT=t=>String(t||'').toLowerCase().replace(/[’‘`]/g,"'").replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N}' ]+/gu,' ').replace(/\s+/g,' ').trim().split(' ').map(w=>/^(mins?|minutes?)$/.test(w)?'minute':/^(hrs?|hours?)$/.test(w)?'hour':/^(secs?|seconds?)$/.test(w)?'second':(w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w)).join(' ');
+function markTyped(key,v){let k=String(key||'').split(/\s[—–-]\s/)[0];const parts=k.split(/\s·\s|;/).map(x=>x.split(/\s\/\s|\sor\s/).map(normT).filter(Boolean)).filter(a=>a.length);
+  const t=' '+normT(v)+' ';if(!t.trim())return false;return parts.every(alts=>alts.some(a=>t.includes(' '+a+' ')))}
+let tk={id:null,a:[],self:[],endAt:0,rev:null},tSend=0,tTick=0;
+function taskSave(){st.set('cb-task',{id:tk.id,a:tk.a,self:tk.self})}
+function taskPush(){clearTimeout(tSend);tSend=setTimeout(()=>send({t:'ta',id:tk.id,v:tk.a}),400)}
+function renderTask(force){
+  const T=S.task;
+  if(tk.id!==T.id){const sv=st.get('cb-task',{});tk={id:T.id,a:sv.id===T.id?sv.a:[],self:sv.id===T.id?(sv.self||[]):[],endAt:0,rev:null};if(tk.a.length)taskPush()}
+  tk.endAt=T.left?Date.now()+T.left*1000:0;
+  if(!force&&tk.rev===T.reveal&&app.dataset.task==String(T.id)){tick();return}
+  tk.rev=T.reveal;app.dataset.task=T.id;app.className='list';
+  let score=0,marked=0;
+  const cards=T.items.map((it,i)=>{const v=tk.a[i];let cls='',keyHtml='',body='';
+    if(it.type){
+      if(T.reveal){const key=T.key[i];let ok=it.self?(tk.self[i]==null?null:tk.self[i]===1):(v?markTyped(key,v):false);if(ok!=null){marked++;if(ok)score++;cls=ok?' ok':' no'}
+        body=`<p class="key">Your answer: <b style="color:var(--ink)">${esc(v||'—')}</b></p><p class="key">Answer: <b>${esc(key)}</b></p>`+(it.self?`<div class="selfrow"><button data-self="${i}" data-v="1" class="${tk.self[i]===1?'on':''}">✓ I got it</button><button data-self="${i}" data-v="0" class="${tk.self[i]===0?'on':''}">✗ Not quite</button></div>`:'');}
+      else body=`<input data-ti="${i}" maxlength="80" autocomplete="off" placeholder="Type your answer" value="${esc(v||'')}">`;
+    } else {
+      const key=T.reveal?T.key[i]:null;if(T.reveal&&key!=null){marked++;if(v===key)score++;cls=v===key?' ok':' no'}
+      body=`<div class="chips">${it.opts.map((o,j)=>{let c='';if(T.reveal&&key!=null){if(j===key)c=' ok';else if(v===j)c=' no'}else if(v===j)c=' pick';return `<button class="chip${c}" data-ci="${i}" data-j="${j}"${T.reveal?' disabled':''}>${esc(o)}</button>`}).join('')}</div>`;
+    }
+    return `<div class="card${cls}"><div class="qt"><b>${i+1}</b>${esc(it.text)}</div>${body}</div>`});
+  const done=T.items.filter((it,i)=>tk.a[i]!=null&&tk.a[i]!=='').length;
+  app.innerHTML=`<div class="task-h"><h2>${esc(T.title)}</h2><span class="timer" id="tmr"></span></div>
+    ${T.reveal?`<div class="score">${score} / ${T.items.length}${marked<T.items.length?` <small class="mute" style="font-size:14px">(check the rest yourself)</small>`:''}</div>`:`<p class="mute" id="prog">${done} of ${T.items.length} answered — you can change answers until the teacher reveals them.</p>`}
+    ${cards.join('')}`;
+  app.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>{const i=+b.dataset.ci;tk.a[i]=+b.dataset.j;taskSave();taskPush();vib(15);renderTask(true)});
+  app.querySelectorAll('[data-ti]').forEach(inp=>inp.oninput=()=>{const i=+inp.dataset.ti;tk.a[i]=inp.value.slice(0,80);taskSave();taskPush();const pg=document.getElementById('prog');if(pg){const d=T.items.filter((it,k)=>tk.a[k]!=null&&tk.a[k]!=='').length;pg.textContent=d+' of '+T.items.length+' answered — you can change answers until the teacher reveals them.'}});
+  app.querySelectorAll('[data-self]').forEach(b=>b.onclick=()=>{tk.self[+b.dataset.self]=+b.dataset.v;taskSave();send({t:'tm',id:tk.id,v:T.items.map((_,k)=>tk.self[k]==null?null:tk.self[k])});renderTask(true)});
+  if(T.reveal)vib([60,40,60]);
+  tick();clearInterval(tTick);tTick=setInterval(tick,1000);
+}
+function tick(){const el=document.getElementById('tmr');if(!el)return;if(!tk.endAt||tk.rev){el.textContent='';return}
+  const l=Math.max(0,Math.round((tk.endAt-Date.now())/1000));el.textContent=l?('⏱ '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')):'Time’s up!';el.className='timer'+(l<=30?' low':'')}
+
 function render(){
+  if(S&&S.mode==='task'&&S.task)return renderTask();
+  app.className='';delete app.dataset.task;clearInterval(tTick);
   if(!S||S.mode==='idle'){app.innerHTML=`<p class="msg">👀 Look at the board</p><p class="mute" style="text-align:center">You’re in room ${esc(room)}. Questions will appear here.</p>`;return}
   if(S.mode==='gone'){app.innerHTML=`<p class="msg">The teacher has closed Class Buzz.</p><p class="mute" style="text-align:center">Keep this page open — it will come back if Buzz starts again.</p>`;return}
   if(S.mode==='q'&&S.q){const q=S.q,mine=my[q.id];
