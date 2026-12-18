@@ -74,7 +74,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const st={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let [room,bi]=(location.hash.slice(1)||'').split('-');room=(room||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);bi=Math.max(0,Math.min(BROKERS.length-1,parseInt(bi)||0));
 let name=st.get('cb-name',''),cid=st.get('cb-cid',null);if(!cid){cid=Math.random().toString(36).slice(2,12);st.set('cb-cid',cid)}
-let client=null,S=null,my={},hb=0,buzzed={},sentWords={};
+let client=null,S=null,my={},hb=0,buzzed={},sentWords={},askTeam={},sentQ={},askWait=0;
 const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 const send=o=>{if(client&&client.connected)client.publish('naviusb/v1/'+room+'/p',JSON.stringify(Object.assign({c:cid,n:name},o)),{qos:0})};
 
@@ -151,6 +151,17 @@ function render(){
     app.innerHTML=`<button class="big" id="bz"${!b.open||done?' disabled':''}>BUZZ</button>
       <p class="msg">${!b.open?'Buzzers are locked':done?(b.first===name?'🥇 You were first!':'Buzzed! Wait for the teacher…'):'Press when you know the answer!'}</p>`;
     const bz=document.getElementById('bz');bz.onclick=()=>{if(buzzed[b.id])return;buzzed[b.id]=1;send({t:'buzz',id:b.id});vib(80);render()};return}
+  if(S.mode==='ask'&&S.ask){const A=S.ask,tm=askTeam[A.id],old=document.getElementById('aq'),keep=old?old.value:'';
+    if(tm==null||!A.teams[tm]){app.innerHTML=`<p class="q">🏙️ Mystery City — which team are you in?</p><div class="opts">${A.teams.map((t,i)=>`<button class="opt" data-tm="${i}"><i style="background:${COLS[i%6]}">${'ABCDEF'[i]}</i>${esc(t)}</button>`).join('')}</div>`;
+      app.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{askTeam[A.id]=+b.dataset.tm;vib(20);render()});return}
+    const mine=sentQ[A.id]||[];
+    app.innerHTML=`<p class="mute" style="text-align:center">Team <b style="color:${COLS[tm%6]}">${esc(A.teams[tm])}</b> · <button id="chg" style="background:none;border:0;color:inherit;text-decoration:underline;font:inherit">change</button></p>
+      <p class="q">${esc(A.prompt||'Ask a question about the mystery city')}</p>
+      ${A.open?`<div class="row"><input id="aq" maxlength="70" placeholder="Is there a …? / Are there any …?" autocomplete="off"><button class="go" id="as" style="padding:0 20px">Send</button></div><small class="mute">Careful: a question with a mistake doesn’t count!</small>`:'<p class="msg">Questions are closed.</p>'}
+      <div class="words">${mine.slice(-4).map(w=>`<span>${esc(w)}</span>`).join('')}</div>`;
+    document.getElementById('chg').onclick=()=>{delete askTeam[A.id];render()};
+    const q=document.getElementById('aq');if(q){q.value=keep;const go=()=>{const v=q.value.trim().slice(0,70);if(!v||Date.now()<askWait)return;askWait=Date.now()+3500;(sentQ[A.id]=sentQ[A.id]||[]).push(v);send({t:'ask',id:A.id,tm,v});vib(20);q.value='';render()};document.getElementById('as').onclick=go;q.onkeydown=e=>{if(e.key==='Enter')go()};q.focus()}
+    return}
   if(S.mode==='cloud'&&S.cloud){const c=S.cloud,mine=sentWords[c.id]||[];
     app.innerHTML=`<p class="q">${esc(c.prompt||'Send a word or short phrase')}</p>
       ${c.open&&mine.length<3?`<div class="row"><input id="w" maxlength="24" placeholder="Your word" autocomplete="off"><button class="go" id="ws" style="padding:0 20px">Send</button></div><small class="mute">Up to 3 words — ${3-mine.length} left.</small>`:`<p class="msg">${c.open?'Thanks! Look at the board ☁️':'The word cloud is closed.'}</p>`}
