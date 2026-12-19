@@ -157,10 +157,10 @@ function render(){
     const mine=sentQ[A.id]||[];
     app.innerHTML=`<p class="mute" style="text-align:center">Team <b style="color:${COLS[tm%6]}">${esc(A.teams[tm])}</b> · <button id="chg" style="background:none;border:0;color:inherit;text-decoration:underline;font:inherit">change</button></p>
       <p class="q">${esc(A.prompt||'Ask a question about the mystery city')}</p>
-      ${A.open?`<div class="row"><input id="aq" maxlength="70" placeholder="Is there a …? / Are there any …?" autocomplete="off"><button class="go" id="as" style="padding:0 20px">Send</button></div><small class="mute">Careful: a question with a mistake doesn’t count!</small>`:'<p class="msg">Questions are closed.</p>'}
+      ${A.open?`<div class="row"><input id="aq" maxlength="90" placeholder="${esc(A.hint||'Is there a …? / Are there any …?')}" autocomplete="off"><button class="go" id="as" style="padding:0 20px">Send</button></div><small class="mute">${esc(A.warn||'Careful: a question with a mistake doesn’t count!')}</small>`:'<p class="msg">Questions are closed.</p>'}
       <div class="words">${mine.slice(-4).map(w=>`<span>${esc(w)}</span>`).join('')}</div>`;
     document.getElementById('chg').onclick=()=>{delete askTeam[A.id];render()};
-    const q=document.getElementById('aq');if(q){q.value=keep;const go=()=>{const v=q.value.trim().slice(0,70);if(!v||Date.now()<askWait)return;askWait=Date.now()+3500;(sentQ[A.id]=sentQ[A.id]||[]).push(v);send({t:'ask',id:A.id,tm,v});vib(20);q.value='';render()};document.getElementById('as').onclick=go;q.onkeydown=e=>{if(e.key==='Enter')go()};q.focus()}
+    const q=document.getElementById('aq');if(q){q.value=keep;const go=()=>{const v=q.value.trim().slice(0,90);if(!v||Date.now()<askWait)return;askWait=Date.now()+3500;(sentQ[A.id]=sentQ[A.id]||[]).push(v);send({t:'ask',id:A.id,tm,v});vib(20);q.value='';render()};document.getElementById('as').onclick=go;q.onkeydown=e=>{if(e.key==='Enter')go()};q.focus()}
     return}
   if(S.mode==='cloud'&&S.cloud){const c=S.cloud,mine=sentWords[c.id]||[];
     app.innerHTML=`<p class="q">${esc(c.prompt||'Send a word or short phrase')}</p>
